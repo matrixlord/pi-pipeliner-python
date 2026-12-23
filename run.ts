@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 
+const MAX_OUTPUT = 50_000_000;
+
 export interface PythonRun {
   output: string;
   exitCode: number;
@@ -12,16 +14,20 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
     let stderr = "";
     let timedOut = false;
 
+    const keep = (stream: string, data: string) => {
+      const kept = data.slice(0, MAX_OUTPUT - stdout.length - stderr.length);
+      if (kept) log?.(`[${stream}] ${kept.trim()}`);
+      return kept;
+    };
+
     const proc = spawn(command, args, { cwd: process.cwd() });
 
     proc.stdout.setEncoding("utf8").on("data", (data: string) => {
-      log?.(`[stdout] ${data.trim()}`);
-      stdout += data;
+      stdout += keep("stdout", data);
     });
 
     proc.stderr.setEncoding("utf8").on("data", (data: string) => {
-      log?.(`[stderr] ${data.trim()}`);
-      stderr += data;
+      stderr += keep("stderr", data);
     });
 
     const timer = setTimeout(() => {

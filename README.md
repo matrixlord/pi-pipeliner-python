@@ -56,7 +56,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - `args` can contain [variables](https://github.com/matrixlord/pi-pipeliner#variables). Each argument is passed as it is, also with spaces, quotes or line breaks. `command` and `file` cannot contain variables
 - Any `{...}` with a `:` inside is read as a variable, so an argument cannot be a JSON object such as `{"mode": "fast"}`. Pass its values as separate arguments
 - The script gets text only through `args`. `input` is not passed to it, and a script that reads stdin waits until the timeout
-- `{stepId:output}` is what the script printed: first stdout, then stderr
+- `{stepId:output}` is what the script printed: first stdout, then stderr. Only the first 50 million characters of both together are kept and logged, and the script keeps running
 - A script that fails or reaches the timeout does not stop the pipeline. If `command` cannot be started, for example because it is not found, the pipeline also continues and the output is the error message
 - Very long arguments stop the pipeline with the error `spawn E2BIG`. The limit depends on your system, about 1 MB for all arguments together on macOS. Let the steps exchange large texts through a file
 - After a timeout, the output is only what Python had already sent. Use `print(..., flush=True)` to keep messages printed before the timeout

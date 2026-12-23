@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import extension, { executor as pythonExecutor } from "../index.ts";
+import { runPython } from "../run.ts";
 
 const PIPELINER = path.join(os.homedir(), ".pi", "agent", "extensions", "pipeliner");
 const { registerExecutor } = await import(path.join(PIPELINER, "executor", "registry.ts"));
@@ -42,6 +43,9 @@ fs.writeFileSync(path.join(scripts, "late.py"), "import subprocess\nsubprocess.P
 fs.writeFileSync(path.join(scripts, "env.py"), "import os\nprint(os.environ.get('PIPELINER_PYTHON_TEST'))\n");
 fs.writeFileSync(path.join(scripts, "cleanup.py"), "import signal, sys, time\ndef stop(*_):\n    open('cleaned', 'w').close()\n    sys.exit()\nsignal.signal(signal.SIGTERM, stop)\nprint('out', flush=True)\nprint('err', file=sys.stderr, flush=True)\ntime.sleep(30)\n");
 fs.writeFileSync(path.join(scripts, "stubborn.py"), "import os, signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint(os.getpid(), flush=True)\ntime.sleep(30)\n");
+fs.writeFileSync(path.join(scripts, "endless.py"), "import sys\nwhile True:\n    sys.stdout.write('y\\n' * 30000)\n");
+fs.writeFileSync(path.join(scripts, "long.py"), "import sys, time\nprint('first', file=sys.stderr, flush=True)\ntime.sleep(0.2)\nsys.stdout.write('a' * 60000000)\nsys.stdout.flush()\nprint('last', file=sys.stderr)\nsys.exit(3)\n");
+fs.writeFileSync(path.join(scripts, "below.py"), "import sys\nsys.stdout.write('a' * 49999999 + 'b')\n");
 
 const base = path.join(root, ".pi", "pipelines", "p.json");
 const py = (fields: any = {}) => ({ id: "py", type: "python", command: "python3", file: "args.py", ...fields });
@@ -236,6 +240,25 @@ console.log("\ndebug log");
   assert(split.steps[0].output === "€€" && log.includes("[stdout] €\n") && log.includes("[stderr] €\n") && !log.includes("\uFFFD"), "character split between two chunks kept whole in the output and the log");
   assert(!log.includes("silent"), "nothing logged without debug");
   resetDebugLogger();
+}
+
+console.log("\noutput limit");
+{
+  const LIMIT = 50_000_000;
+  const endless: any = await run([py({ file: "endless.py", timeout: 3 }), { ...py({ args: ["next"] }), id: "after" }]);
+  assert(endless.steps[0].timedOut === true && endless.steps[0].output.length === LIMIT, "endless output cut at the limit, step ends at its timeout");
+  assert(!endless.failed && endless.steps[1].output === "next", "pipeline continues after endless output");
+
+  const logged: string[] = [];
+  const long = await runPython("python3", [path.join(scripts, "long.py")], 30, (line) => {
+    if (line.startsWith("[std")) logged.push(line.replace(/^\[std(out|err)\] /, ""));
+  });
+  assert(long.exitCode === 3 && !long.timedOut, "script that prints more than the limit runs to its end");
+  assert(long.output.length === LIMIT - 1 && long.output.endsWith("afirst"), "stdout and stderr share the limit");
+  assert(logged.join("").length === LIMIT - 1 && !logged.includes(""), "only the kept output logged");
+
+  const below = await runPython("python3", [path.join(scripts, "below.py")], 30);
+  assert(below.output.length === LIMIT && below.output.endsWith("ab"), "output up to the limit kept whole");
 }
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
