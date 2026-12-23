@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 const MAX_OUTPUT = 50_000_000;
 
@@ -20,7 +20,15 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
       return kept;
     };
 
-    const proc = spawn(command, args, { cwd: process.cwd() });
+    let proc: ChildProcessWithoutNullStreams;
+    try {
+      proc = spawn(command, args, { cwd: process.cwd() });
+    } catch (err: any) {
+      if (err.code === "E2BIG") throw err;
+      log?.(`Python process error: ${err.message}`);
+      resolve({ output: err.message, exitCode: 1 });
+      return;
+    }
 
     proc.stdout.setEncoding("utf8").on("data", (data: string) => {
       stdout += keep("stdout", data);

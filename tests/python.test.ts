@@ -168,6 +168,34 @@ console.log("\nexecute");
   assert(!loop.failed && loop.steps[0].iterations === 1, "output ends a loop");
 }
 
+console.log("\ncannot start");
+{
+  const noShebang = path.join(root, "no-shebang");
+  fs.writeFileSync(noShebang, "echo hi\n", { mode: 0o755 });
+  const starts: [string, any, string][] = [
+    ["executable file without a #! line", { command: noShebang }, "ENOEXEC"],
+    ["path through a file", { command: path.join(noShebang, "python") }, "ENOTDIR"],
+    ["arg with a NUL character", { args: ["a\0b"] }, "null bytes"],
+  ];
+  for (const [name, fields, message] of starts) {
+    const result: any = await run([py(fields), { ...py({ args: ["{py:output}"] }), id: "after" }]).catch((error) => ({ steps: [], error }));
+    const [step, after] = result.steps;
+    assert(step?.exitCode === 1 && step.output.includes(message) && !result.failed, `${name}: error message in the output, exit code 1`);
+    assert(after?.output === step?.output && after?.exitCode === 0, `${name}: pipeline continues`);
+  }
+
+  const looped: any = await run([{ ...inLoop(py({ command: noShebang }))[0], outputEscapeCondition: { py: "ENOEXEC" } }]).catch(() => undefined);
+  assert(looped?.failed === undefined && looped?.steps[0].iterations === 1, "error message ends a loop");
+
+  const lines: string[] = [];
+  await runPython(noShebang, [], 30, (line) => lines.push(line)).catch(() => {});
+  assert(lines.join() === "Python process error: spawn ENOEXEC", "start error logged");
+
+  const long: any = await run([py({ args: ["a".repeat(5_000_000)] })]).catch((error) => error);
+  assert(long.message === "spawn E2BIG", "very long args stop the pipeline");
+  assert(!process.getActiveResourcesInfo().includes("Timeout"), "no timer left when the command cannot start");
+}
+
 console.log("\ntimeout");
 {
   const result: any = await run([py({ file: "slow.py", timeout: 3 }), { ...py({ args: ["next"] }), id: "after" }]);
