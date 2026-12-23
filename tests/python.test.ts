@@ -78,6 +78,11 @@ console.log("\nvalidate");
     assert(parse([py({ command: value })]).error === 'Python step "py": missing or invalid command', `command ${JSON.stringify(value)} rejected`);
     assert(parse([py({ file: value })]).error === 'Python step "py": missing or invalid file', `file ${JSON.stringify(value)} rejected`);
   }
+  for (const args of [[5], ["a", null], "a", 5, { a: "b" }]) {
+    assert(parse([py({ args })]).error === 'Python step "py": args must be an array of strings', `args ${JSON.stringify(args)} rejected`);
+    assert(parse(inLoop(py({ args }))).error === 'Python step "py" in loop "l": args must be an array of strings', `args ${JSON.stringify(args)} rejected in a loop`);
+  }
+  assert([undefined, null, false, "", []].every((args) => parse([py({ args })]).success), "missing or empty args accepted");
   for (const timeout of ["60", 0, -1, 1.5, null]) {
     assert(parse([py({ timeout })]).error === 'Python step "py": timeout must be a positive integer', `timeout ${JSON.stringify(timeout)} rejected`);
   }
