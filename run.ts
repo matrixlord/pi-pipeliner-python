@@ -2,6 +2,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 const MAX_OUTPUT = 50_000_000;
 
+const liveProcesses = new Set<ChildProcessWithoutNullStreams>();
+
+process.on("exit", () => {
+  for (const proc of liveProcesses) proc.kill();
+});
+
 export interface PythonRun {
   output: string;
   exitCode: number;
@@ -29,6 +35,7 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
       resolve({ output: err.message, exitCode: 1 });
       return;
     }
+    liveProcesses.add(proc);
 
     proc.stdout.setEncoding("utf8").on("data", (data: string) => {
       stdout += keep("stdout", data);
@@ -46,6 +53,7 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
     }, timeoutSeconds * 1000);
 
     proc.on("close", (code) => {
+      liveProcesses.delete(proc);
       if (timedOut) return;
       clearTimeout(timer);
       log?.(`Python process exited with code: ${code ?? 0}`);

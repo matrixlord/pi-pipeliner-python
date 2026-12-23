@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -35,6 +36,7 @@ process.chdir(root);
 fs.writeFileSync(path.join(scripts, "args.py"), "import sys\nprint('|'.join(sys.argv[1:]))\n");
 fs.writeFileSync(path.join(scripts, "fail.py"), "import sys\nprint('out')\nprint('err', file=sys.stderr)\nsys.exit(3)\n");
 fs.writeFileSync(path.join(scripts, "slow.py"), "import os, time\nprint(os.getpid(), flush=True)\ntime.sleep(30)\n");
+fs.writeFileSync(path.join(scripts, "pid.py"), "import os, sys, time\nwith open(sys.argv[1], 'w') as file:\n    print(os.getpid(), file=file)\ntime.sleep(20)\n");
 fs.writeFileSync(path.join(scripts, "cwd.py"), "import os\nprint(os.getcwd())\n");
 fs.writeFileSync(path.join(scripts, "killed.py"), "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n");
 fs.writeFileSync(path.join(scripts, "chunks.py"), "import sys, time\nfor i in range(3):\n    print('  o%d' % i, flush=True)\n    print('e%d' % i, file=sys.stderr, flush=True)\n    time.sleep(0.2)\n");
@@ -287,6 +289,31 @@ console.log("\noutput limit");
 
   const below = await runPython("python3", [path.join(scripts, "below.py")], 30);
   assert(below.output.length === LIMIT && below.output.endsWith("ab"), "output up to the limit kept whole");
+}
+
+console.log("\npi quits");
+{
+  const script = `
+    import { ChildProcess } from "node:child_process";
+    import * as fs from "node:fs";
+    import { runPython } from ${JSON.stringify(new URL("../run.ts", import.meta.url).href)};
+    const { kill } = ChildProcess.prototype;
+    let killed = 0;
+    ChildProcess.prototype.kill = function (signal) { killed++; return kill.call(this, signal); };
+    process.on("exit", () => fs.writeFileSync("killed", String(killed)));
+    await runPython("python3", ["-c", "pass"], 60);
+    await runPython("no-such-python", [], 60);
+    for (const name of ["first.pid", "second.pid"]) runPython("python3", [${JSON.stringify(path.join(scripts, "pid.py"))}, name], 60);
+    const written = (name) => fs.existsSync(name) && fs.readFileSync(name, "utf8").endsWith("\\n");
+    while (!["first.pid", "second.pid"].every(written)) await new Promise((resolve) => setTimeout(resolve, 20));
+    process.exit(0);
+  `;
+  const quit = spawnSync(process.execPath, ["--input-type=module", "-e", script], { timeout: 10_000 });
+  const pids = ["first.pid", "second.pid"].map((name) => Number(fs.readFileSync(path.join(root, name), "utf8")));
+  const stopped = await Promise.all(pids.map(stops));
+  for (const pid of pids) if (isRunning(pid)) process.kill(pid);
+  assert(quit.status === 0 && stopped.every(Boolean), "every running script stopped");
+  assert(fs.readFileSync(path.join(root, "killed"), "utf8") === "2", "finished scripts are not kept");
 }
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
