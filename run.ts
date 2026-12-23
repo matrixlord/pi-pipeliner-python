@@ -14,14 +14,14 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
 
     const proc = spawn(command, args, { cwd: process.cwd() });
 
-    proc.stdout.on("data", (data: Buffer) => {
-      log?.(`[stdout] ${String(data).trim()}`);
-      stdout += String(data);
+    proc.stdout.setEncoding("utf8").on("data", (data: string) => {
+      log?.(`[stdout] ${data.trim()}`);
+      stdout += data;
     });
 
-    proc.stderr.on("data", (data: Buffer) => {
-      log?.(`[stderr] ${String(data).trim()}`);
-      stderr += String(data);
+    proc.stderr.setEncoding("utf8").on("data", (data: string) => {
+      log?.(`[stderr] ${data.trim()}`);
+      stderr += data;
     });
 
     const timer = setTimeout(() => {

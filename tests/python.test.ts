@@ -37,6 +37,7 @@ fs.writeFileSync(path.join(scripts, "slow.py"), "import os, time\nprint(os.getpi
 fs.writeFileSync(path.join(scripts, "cwd.py"), "import os\nprint(os.getcwd())\n");
 fs.writeFileSync(path.join(scripts, "killed.py"), "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n");
 fs.writeFileSync(path.join(scripts, "chunks.py"), "import sys, time\nfor i in range(3):\n    print('  o%d' % i, flush=True)\n    print('e%d' % i, file=sys.stderr, flush=True)\n    time.sleep(0.2)\n");
+fs.writeFileSync(path.join(scripts, "split.py"), "import sys, time\nfor stream in (sys.stdout.buffer, sys.stderr.buffer):\n    for part in (b'\\xe2\\x82', b'\\xac'):\n        stream.write(part)\n        stream.flush()\n        time.sleep(0.2)\n");
 fs.writeFileSync(path.join(scripts, "late.py"), "import subprocess\nsubprocess.Popen(['sh', '-c', 'sleep 0.5; echo late'])\nprint('first', flush=True)\n");
 fs.writeFileSync(path.join(scripts, "env.py"), "import os\nprint(os.environ.get('PIPELINER_PYTHON_TEST'))\n");
 fs.writeFileSync(path.join(scripts, "cleanup.py"), "import signal, sys, time\ndef stop(*_):\n    open('cleaned', 'w').close()\n    sys.exit()\nsignal.signal(signal.SIGTERM, stop)\nprint('out', flush=True)\nprint('err', file=sys.stderr, flush=True)\ntime.sleep(30)\n");
@@ -218,6 +219,7 @@ console.log("\ndebug log");
   await run([{ ...py({ input: "GO", inputEscapeCondition: "SKIP" }), id: "go" }], true);
   await run([py({ file: "slow.py", timeout: 1 })], true);
   await run([py({ file: "chunks.py" })], true);
+  const split: any = await run([py({ file: "split.py" })], true);
   await run([py({ args: ["silent"] })]);
   const log = fs.readFileSync(getLogPath(), "utf8");
   assert(log.includes(`python3 ${path.join(scripts, "args.py")} logged`) && log.includes("[stdout] logged") && log.includes("exited with code: 0"), "command, output and exit code logged");
@@ -226,6 +228,7 @@ console.log("\ndebug log");
   assert(agents.steps[0].escaped === true && log.includes('Python step "agents" input: "RULES" (5 chars)'), "step skipped on AGENTS.md content, which is logged as the input");
   assert(log.includes("Python process error: ") && log.includes("timed out after 1s"), "start error and timeout logged");
   assert(log.includes("[stdout] o1\n") && log.includes("[stderr] e1\n"), "output logged as it is written");
+  assert(split.steps[0].output === "€€" && log.includes("[stdout] €\n") && log.includes("[stderr] €\n") && !log.includes("\uFFFD"), "character split between two chunks kept whole in the output and the log");
   assert(!log.includes("silent"), "nothing logged without debug");
   resetDebugLogger();
 }
