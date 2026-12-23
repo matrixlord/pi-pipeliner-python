@@ -1,0 +1,47 @@
+import { spawn } from "node:child_process";
+
+export interface PythonRun {
+  output: string;
+  exitCode: number;
+  timedOut?: boolean;
+}
+
+export function runPython(command: string, args: string[], timeoutSeconds: number, log?: (line: string) => void): Promise<PythonRun> {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+
+    const proc = spawn(command, args, { cwd: process.cwd() });
+
+    proc.stdout.on("data", (data: Buffer) => {
+      log?.(`[stdout] ${String(data).trim()}`);
+      stdout += String(data);
+    });
+
+    proc.stderr.on("data", (data: Buffer) => {
+      log?.(`[stderr] ${String(data).trim()}`);
+      stderr += String(data);
+    });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      log?.(`Python process timed out after ${timeoutSeconds}s`);
+      proc.kill();
+      resolve({ output: `${stdout}${stderr}`, exitCode: -1, timedOut: true });
+    }, timeoutSeconds * 1000);
+
+    proc.on("close", (code) => {
+      if (timedOut) return;
+      clearTimeout(timer);
+      log?.(`Python process exited with code: ${code ?? 0}`);
+      resolve({ output: `${stdout}${stderr}`.trim(), exitCode: code ?? 0 });
+    });
+
+    proc.on("error", (err) => {
+      clearTimeout(timer);
+      log?.(`Python process error: ${err.message}`);
+      resolve({ output: err.message, exitCode: 1 });
+    });
+  });
+}
