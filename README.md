@@ -48,7 +48,7 @@ Later steps read the result with `{count:output}`.
 | `command` | yes | Python program to use, for example `"python3"` or the path of a virtual environment's `python` |
 | `file` | yes | Script file in `.pi/scripts/` of the project or in `~/.pi/scripts/`, or an absolute path |
 | `args` | no | Array of texts passed to the script. Write numbers as texts too: `["5"]` |
-| `timeout` | no | Whole seconds before the script is stopped. Default `120` |
+| `timeout` | no | Whole seconds before the script is stopped. Default `120`. Values above `2147483`, about 25 days, count as `2147483` |
 
 Every step also accepts the [fields for every step](https://github.com/matrixlord/pi-pipeliner#fields-for-every-step): `async`, `persistOnFailure`, `input` and `inputEscapeCondition`.
 

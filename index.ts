@@ -3,6 +3,7 @@ import { runPython } from "./run.ts";
 import { reportLines } from "./report.ts";
 
 const DEFAULT_TIMEOUT = 120;
+const MAX_TIMEOUT = 2_147_483;
 
 const label = (step: any, loopId?: string) =>
   loopId ? `Python step "${step.id}" in loop "${loopId}"` : `Python step "${step.id}"`;
@@ -56,7 +57,7 @@ export const executor = {
     const scriptArgs = [file, ...(args || [])].map((arg: string) => helpers.resolveVariables(arg, variables));
     if (isDebug) helpers.debugLog(`Python step "${step.id}": ${command} ${scriptArgs.join(" ")}`);
 
-    const run = await runPython(command, scriptArgs, step.timeout ?? DEFAULT_TIMEOUT, isDebug ? helpers.debugLog : undefined);
+    const run = await runPython(command, scriptArgs, Math.min(step.timeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT), isDebug ? helpers.debugLog : undefined);
     if (isDebug) helpers.debugLog(`  output (${run.output.length} chars):\n${run.output}`);
 
     return { stepId: step.id, file, command, args, ...run, timestamp: Date.now() };

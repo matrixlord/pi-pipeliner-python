@@ -226,8 +226,12 @@ console.log("\ntimeout");
   await run([py()]);
   await run([py({ timeout: 45 })]);
   await run([py({ command: "no-such-python", timeout: 46 })]);
+  const largest: any = await run([py({ args: ["done"], timeout: 2147483 })]);
+  const larger: any = await run([py({ args: ["done"], timeout: 2147484 })]);
   globalThis.setTimeout = realSetTimeout;
   assert(delays.includes(120_000) && delays.includes(45_000) && delays.includes(46_000), "timeout is in seconds and defaults to 120");
+  assert([largest, larger].every((r) => r.steps[0].output === "done" && !r.steps[0].timedOut), "very large timeout does not stop the step at once");
+  assert(delays.filter((ms) => ms === 2_147_483_000).length === 2, "timeout above the maximum counts as the maximum");
   assert(!process.getActiveResourcesInfo().includes("Timeout"), "no timer left once the script ends or cannot start");
 }
 
