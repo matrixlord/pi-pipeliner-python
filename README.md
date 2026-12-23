@@ -1,20 +1,72 @@
-# pipeliner-python
+# Pipeliner Python
 
-Executor plugin for the [pipeliner](https://github.com/matrixlord/pi-pipeliner) extension. Adds the `python` step type, which runs a Python script. The step reference (fields, defaults, validation) is documented in the pipeliner README, section "Python Step (plugin)"; the plugin mechanism itself in its section "Executor Plugins".
+Adds the `python` step to [Pipeliner](https://github.com/matrixlord/pi-pipeliner), the pi extension that runs multi-step LLM workflows. It runs a Python script, and later steps can use the output.
 
 ## Install
 
+Install [Pipeliner](https://github.com/matrixlord/pi-pipeliner) first, then this extension:
+
 ```bash
-pi install npm:pi-pipeliner
 pi install npm:pi-pipeliner-python
 ```
 
-Or put it in `~/.pi/extensions/pipeliner-python/`. Pipeliner autoloads every `pi-pipeliner-*` package installed with `pi install` and every `pipeliner-*` directory from `~/.pi/extensions` and `{project-root}/.pi/extensions` on each `/pipe` run; no registration needed.
+Or from GitHub:
 
-Requirements: the Python executable named in the step's `command`.
+```bash
+git clone https://github.com/matrixlord/pi-pipeliner-python ~/.pi/extensions/pipeliner-python
+```
 
-## Tests
+To install it for one project only, run `pi install -l npm:pi-pipeliner-python` in the project, or clone it to `.pi/extensions/pipeliner-python` there.
+
+You also need Python.
+
+## Quick start
+
+Count the words of a model's answer. Create `.pi/scripts/count.py` in your project:
+
+```python
+import sys
+
+print(len(sys.argv[1].split()), "words")
+```
+
+Save this as `.pi/pipelines/count.json`, write `.pi/prompts/write.md`, and run `/pipe count`:
+
+```json
+[
+    { "id": "write", "type": "prompt", "path": "write.md" },
+    { "id": "count", "type": "python", "command": "python3", "file": "count.py", "args": ["{write:output}"] }
+]
+```
+
+Later steps read the result with `{count:output}`.
+
+## Reference
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `command` | yes | Python program to use, for example `"python3"` or the path of a virtual environment's `python` |
+| `file` | yes | Script file in `.pi/scripts/` of the project or in `~/.pi/scripts/`, or an absolute path |
+| `args` | no | Array of texts passed to the script. Write numbers as texts too: `["5"]` |
+| `timeout` | no | Whole seconds before the script is stopped. Default `120` |
+
+Every step also accepts the [fields for every step](https://github.com/matrixlord/pi-pipeliner#fields-for-every-step): `async`, `persistOnFailure`, `input` and `inputEscapeCondition`.
+
+- The script runs in the project folder
+- `args` can contain [variables](https://github.com/matrixlord/pi-pipeliner#variables). Each argument is passed as it is, also with spaces, quotes or line breaks. `command` and `file` cannot contain variables
+- Any `{...}` with a `:` inside is read as a variable, so an argument cannot be a JSON object such as `{"mode": "fast"}`. Pass its values as separate arguments
+- The script gets text only through `args`. `input` is not passed to it, and a script that reads stdin waits until the timeout
+- `{stepId:output}` is what the script printed: first stdout, then stderr
+- A script that fails or reaches the timeout does not stop the pipeline. If `command` cannot be started, for example because it is not found, the pipeline also continues and the output is the error message
+- Very long arguments stop the pipeline with the error `spawn E2BIG`. The limit depends on your system, about 1 MB for all arguments together on macOS. Let the steps exchange large texts through a file
+- After a timeout, the output is only what Python had already sent. Use `print(..., flush=True)` to keep messages printed before the timeout
+- A program that the script starts and leaves running keeps the step waiting until it ends or the timeout. After a timeout, such programs can keep running
+- For a step outside a loop, the final report shows the script, its arguments as written in the pipeline, the exit code and the length of the output. A script ended by a signal, for example a crash, is shown with exit code `0`. `/pipe --debug` logs the filled-in arguments and the full output of every step
+
+## Run the tests
 
 ```bash
 bash ~/.pi/extensions/pipeliner-python/run-tests.sh
 ```
+
+The tests need Pipeliner in `~/.pi/agent/extensions/pipeliner`.
