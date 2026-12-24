@@ -5,7 +5,7 @@ import * as path from "node:path";
 import extension, { executor as pythonExecutor } from "../index.ts";
 import { runPython } from "../run.ts";
 
-const PIPELINER = path.join(os.homedir(), ".pi", "agent", "extensions", "pipeliner");
+const PIPELINER = path.resolve(import.meta.dirname, "..", "..", "pipeliner");
 const { registerExecutor } = await import(path.join(PIPELINER, "executor", "registry.ts"));
 const { registerBuiltinExecutors } = await import(path.join(PIPELINER, "executor", "builtin", "index.ts"));
 const { executePipeline } = await import(path.join(PIPELINER, "executor", "executor.ts"));
@@ -44,6 +44,7 @@ fs.writeFileSync(path.join(scripts, "split.py"), "import sys, time\nfor stream i
 fs.writeFileSync(path.join(scripts, "late.py"), "import subprocess\nsubprocess.Popen(['sh', '-c', 'sleep 0.5; echo late'])\nprint('first', flush=True)\n");
 fs.writeFileSync(path.join(scripts, "env.py"), "import os\nprint(os.environ.get('PIPELINER_PYTHON_TEST'))\n");
 fs.writeFileSync(path.join(scripts, "cleanup.py"), "import signal, sys, time\ndef stop(*_):\n    open('cleaned', 'w').close()\n    sys.exit()\nsignal.signal(signal.SIGTERM, stop)\nprint('out', flush=True)\nprint('err', file=sys.stderr, flush=True)\ntime.sleep(30)\n");
+fs.writeFileSync(path.join(scripts, "child.py"), "import signal, subprocess, sys\nchild = subprocess.Popen(['sh', '-c', sys.argv[1]])\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nwith open('child.pid', 'w') as file:\n    print(child.pid, file=file)\nchild.wait()\n");
 fs.writeFileSync(path.join(scripts, "stubborn.py"), "import os, signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint(os.getpid(), flush=True)\ntime.sleep(30)\n");
 fs.writeFileSync(path.join(scripts, "endless.py"), "import sys\nwhile True:\n    sys.stdout.write('y\\n' * 30000)\n");
 fs.writeFileSync(path.join(scripts, "long.py"), "import sys, time\nprint('first', file=sys.stderr, flush=True)\ntime.sleep(0.2)\nsys.stdout.write('a' * 60000000)\nsys.stdout.flush()\nprint('last', file=sys.stderr)\nsys.exit(3)\n");
@@ -213,6 +214,21 @@ console.log("\ntimeout");
   assert(cleaned.steps[0].output === "out\nerr\n", "timed out step keeps stdout and stderr");
   for (let i = 0; i < 100 && !fs.existsSync(path.join(root, "cleaned")); i++) await new Promise((resolve) => setTimeout(resolve, 50));
   assert(fs.existsSync(path.join(root, "cleaned")), "script can clean up when it is killed");
+
+  await run([py({ file: "child.py", args: ["sleep 4; echo late; touch wrote"], timeout: 3 })]);
+  for (let i = 0; i < 100 && !fs.existsSync("wrote"); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert(fs.existsSync("wrote"), "child process keeps running and can still print after the timeout");
+
+  const script = `
+    import { runPython } from ${JSON.stringify(new URL("../run.ts", import.meta.url).href)};
+    await runPython("python3", [${JSON.stringify(path.join(scripts, "child.py"))}, "exec sleep 20"], 3);
+    console.log((await runPython("python3", ["-c", "print('next')"], 60)).output);
+  `;
+  const ended = spawnSync(process.execPath, ["--input-type=module", "-e", script], { timeout: 12_000, encoding: "utf8" });
+  const left = Number(fs.readFileSync("child.pid", "utf8"));
+  const leftRunning = isRunning(left);
+  if (leftRunning) process.kill(left);
+  assert(ended.status === 0 && ended.stdout === "next\n" && leftRunning, "pi can exit after a timeout while a child process keeps running");
 
   const stubborn: any = await run([py({ file: "stubborn.py", timeout: 3 })]);
   const stubbornPid = Number(stubborn.steps[0].output);

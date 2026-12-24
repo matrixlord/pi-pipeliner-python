@@ -49,6 +49,7 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
       timedOut = true;
       log?.(`Python process timed out after ${timeoutSeconds}s`);
       proc.kill();
+      for (const pipe of [proc, ...proc.stdio] as any[]) pipe?.unref?.();
       resolve({ output: `${stdout}${stderr}`, exitCode: -1, timedOut: true });
     }, timeoutSeconds * 1000);
 
