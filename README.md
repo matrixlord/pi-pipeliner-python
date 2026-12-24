@@ -13,7 +13,7 @@ pi install npm:pi-pipeliner-python
 Or from GitHub:
 
 ```bash
-git clone https://github.com/matrixlord/pi-pipeliner-python ~/.pi/extensions/pipeliner-python
+git clone https://github.com/matrixlord/pi-pipeliner-python ~/.pi/agent/extensions/pipeliner-python
 ```
 
 To install it for one project only, run `pi install -l npm:pi-pipeliner-python` in the project, or clone it to `.pi/extensions/pipeliner-python` there.
