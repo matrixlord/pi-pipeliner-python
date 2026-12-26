@@ -61,6 +61,7 @@ Every step also accepts the [fields for every step](https://github.com/matrixlor
 - Very long arguments stop the pipeline with the error `spawn E2BIG`. The limit depends on your system, about 1 MB for all arguments together on macOS. Let the steps exchange large texts through a file
 - After a timeout, the output is only what Python had already sent. Use `print(..., flush=True)` to keep messages printed before the timeout
 - A program that the script starts and leaves running keeps the step waiting until it ends or the timeout. After a timeout, such programs can keep running
+- When you [stop the pipeline](https://github.com/matrixlord/pi-pipeliner#stop-a-pipeline) (Pipeliner 0.1.5 or later), the script and the programs it started end. A program whose parent has already ended keeps running, unless it still prints to the step
 - When you quit pi, a running script is stopped. Programs that it started can keep running
 - For a step outside a loop, the final report shows the script, its arguments as written in the pipeline, the exit code and the length of the output. A script ended by a signal, for example a crash, is shown with exit code `0`. `/pipe --debug` logs the filled-in arguments and the full output of every step
 

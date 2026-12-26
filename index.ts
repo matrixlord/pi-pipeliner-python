@@ -57,7 +57,7 @@ export const executor = {
     const scriptArgs = [file, ...(args || [])].map((arg: string) => helpers.resolveVariables(arg, variables));
     if (isDebug) helpers.debugLog(`Python step "${step.id}": ${command} ${scriptArgs.join(" ")}`);
 
-    const run = await runPython(command, scriptArgs, Math.min(step.timeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT), isDebug ? helpers.debugLog : undefined);
+    const run = await runPython(command, scriptArgs, Math.min(step.timeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT), isDebug ? helpers.debugLog : undefined, (proc) => helpers.killOnStop?.(proc, ctx.signal));
     if (isDebug) helpers.debugLog(`  output (${run.output.length} chars):\n${run.output}`);
 
     return { stepId: step.id, file, command, args, ...run, timestamp: Date.now() };

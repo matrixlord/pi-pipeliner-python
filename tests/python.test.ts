@@ -336,5 +336,19 @@ console.log("\npi quits");
   assert(fs.readFileSync(path.join(root, "killed"), "utf8") === "2", "finished scripts are not kept");
 }
 
+console.log("\npipeline is stopped");
+{
+  fs.writeFileSync(path.join(scripts, "starts.py"), 'import subprocess\nchild = subprocess.Popen(["sleep", "20"])\nopen("starts.pid", "w").write(str(child.pid))\nchild.wait()\n');
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 1000);
+  const start = Date.now();
+  const { pipeline } = parse([py({ file: "starts.py" })]);
+  await validatePipeline(pipeline, base);
+  const result: any = await executePipeline(pipeline, "", base, { signal: stop.signal });
+  assert(result.stopped === true && Date.now() - start < 5000, "step ends at once");
+  assert(await stops(Number(fs.readFileSync(path.join(root, "starts.pid"), "utf8"))), "programs that the script started end too");
+  assert(generateReport(result).includes("(STOPPED)"), "report says stopped");
+}
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

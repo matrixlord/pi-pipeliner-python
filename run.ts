@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 const MAX_OUTPUT = 50_000_000;
 
@@ -15,7 +15,7 @@ export interface PythonRun {
   timedOut?: boolean;
 }
 
-export function runPython(command: string, args: string[], timeoutSeconds: number, log?: (line: string) => void): Promise<PythonRun> {
+export function runPython(command: string, args: string[], timeoutSeconds: number, log?: (line: string) => void, onStart?: (proc: ChildProcess) => void): Promise<PythonRun> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -37,6 +37,7 @@ export function runPython(command: string, args: string[], timeoutSeconds: numbe
       return;
     }
     liveProcesses.add(proc);
+    onStart?.(proc);
 
     proc.stdout.setEncoding("utf8").on("data", (data: string) => {
       stdout += keep("stdout", data);
